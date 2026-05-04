@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SmartKart — RFID Shopping Experience</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0a0f0d;
+    --surface: #111a14;
+    --surface2: #182118;
+    --accent: #3dff7a;
+    --accent2: #00e5a0;
+    --accent-dim: rgba(61,255,122,0.12);
+    --accent-border: rgba(61,255,122,0.25);
+    --text: #e8f5ec;
+    --text-muted: #7a9b84;
+    --text-dim: #4a6454;
+    --red: #ff4d6d;
+    --red-dim: rgba(255,77,109,0.15);
+    --yellow: #ffd166;
+    --yellow-dim: rgba(255,209,102,0.15);
+    --blue: #06d6ff;
+    --border: rgba(255,255,255,0.06);
+    --shadow: 0 24px 80px rgba(0,0,0,0.6);
+    --radius: 16px;
+    --radius-sm: 8px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(61,255,122,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(61,255,122,0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ===== LAYOUT ===== */
+  .app { position: relative; z-index: 1; }
+
+  /* ===== HEADER ===== */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,15,13,0.85);
+    backdrop-filter: blur(16px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-dot {
+    width: 10px; height: 10px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 12px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 8px var(--accent); }
+    50% { box-shadow: 0 0 20px var(--accent), 0 0 40px rgba(61,255,122,0.3); }
+  }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .status-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent-border);
+    border-radius: 100px;
+    padding: 6px 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .status-dot {
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: pulse 1.5s infinite;
+  }
+  .cart-icon-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 16px;
+    color: var(--text);
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    display: flex; align-items: center; gap: 8px;
+    transition: all 0.2s;
+  }
+  .cart-icon-btn:hover { border-color: var(--accent-border); color: var(--accent); }
+  .cart-count {
+    background: var(--accent);
+    color: var(--bg);
+    border-radius: 100px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* ===== MAIN LAYOUT ===== */
+  .main { display: grid; grid-template-columns: 1fr 380px; gap: 0; min-height: calc(100vh - 73px); }
+
+  /* ===== LEFT PANEL ===== */
+  .left-panel { padding: 32px; border-right: 1px solid var(--border); }
+
+  /* ===== SCANNER SECTION ===== */
+  .scanner-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-bottom: 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .scanner-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .scanner-card.scanning::before { opacity: 1; animation: scan-line 1.5s ease-in-out infinite; }
+  @keyframes scan-line {
+    0% { transform: scaleX(0); }
+    50% { transform: scaleX(1); }
+    100% { transform: scaleX(0); }
+  }
+
+  .section-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .rfid-input-row {
+    display: flex; gap: 12px; align-items: stretch;
+  }
+  .rfid-input-wrap {
+    flex: 1;
+    position: relative;
+  }
+  .rfid-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px 14px 14px 46px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s;
+    letter-spacing: 2px;
+  }
+  .rfid-input:focus { border-color: var(--accent-border); }
+  .rfid-input::placeholder { color: var(--text-dim); letter-spacing: 1px; }
+  .rfid-prefix {
+    position: absolute;
+    left: 14px; top: 50%; transform: translateY(-50%);
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+  }
+  .scan-btn {
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 14px 24px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .scan-btn:hover { background: var(--accent2); transform: translateY(-1px); }
+  .scan-btn:active { transform: translateY(0); }
+
+  /* Quick scan pills */
+  .quick-scan {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px;
+  }
+  .quick-pill {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 6px 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .quick-pill:hover { border-color: var(--accent-border); color: var(--accent); }
+
+  .scan-feedback {
+    margin-top: 14px;
+    padding: 12px 16px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    display: none;
+    align-items: center;
+    gap: 10px;
+  }
+  .scan-feedback.success { display: flex; background: var(--accent-dim); border: 1px solid var(--accent-border); color: var(--accent); }
+  .scan-feedback.error { display: flex; background: var(--red-dim); border: 1px solid rgba(255,77,109,0.3); color: var(--red); }
+  .scan-feedback.duplicate { display: flex; background: var(--yellow-dim); border: 1px solid rgba(255,209,102,0.3); color: var(--yellow); }
+
+  /* ===== PRODUCTS SECTION ===== */
+  .products-section { }
+  .products-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .clear-btn {
+    background: none;
+    border: 1px solid rgba(255,77,109,0.3);
+    border-radius: var(--radius-sm);
+    padding: 6px 14px;
+    color: var(--red);
+    font-size: 12px;
+    font-family: 'DM Mono', monospace;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .clear-btn:hover { background: var(--red-dim); }
+
+  .products-table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .table-head {
+    display: grid;
+    grid-template-columns: 1fr 80px 90px 90px 40px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .product-row {
+    display: grid;
+    grid-template-columns: 1fr 80px 90px 90px 40px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+    transition: background 0.15s;
+    animation: row-in 0.3s ease;
+  }
+  @keyframes row-in {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .product-row:last-child { border-bottom: none; }
+  .product-row:hover { background: rgba(255,255,255,0.02); }
+
+  .product-name { font-weight: 500; }
+  .product-tag {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 3px;
+  }
+  .qty-ctrl {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .qty-btn {
+    width: 22px; height: 22px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+  .qty-btn:hover { border-color: var(--accent-border); color: var(--accent); }
+  .qty-num { font-family: 'DM Mono', monospace; font-size: 14px; min-width: 20px; text-align: center; }
+  .item-price { font-family: 'DM Mono', monospace; color: var(--text-muted); font-size: 14px; }
+  .item-total { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 14px; }
+  .remove-btn {
+    background: none; border: none;
+    color: var(--text-dim); cursor: pointer;
+    font-size: 18px; line-height: 1;
+    transition: color 0.2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .remove-btn:hover { color: var(--red); }
+
+  .empty-state {
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--text-dim);
+  }
+  .empty-state .big-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.4; }
+  .empty-state p { font-family: 'DM Mono', monospace; font-size: 13px; }
+
+  /* ===== RIGHT PANEL (BILL) ===== */
+  .right-panel {
+    padding: 32px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    background: var(--surface);
+    position: sticky;
+    top: 73px;
+    height: calc(100vh - 73px);
+    overflow-y: auto;
+  }
+
+  .bill-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+  }
+
+  .bill-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0;
+  }
+  .bill-row + .bill-row { border-top: 1px solid var(--border); }
+  .bill-label { color: var(--text-muted); font-size: 13px; }
+  .bill-val { font-family: 'DM Mono', monospace; font-size: 14px; }
+  .bill-divider { border: none; border-top: 1px dashed var(--border); margin: 6px 0; }
+  .bill-total-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 14px;
+    margin-top: 6px;
+    border-top: 1px solid var(--accent-border);
+  }
+  .bill-total-label { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 16px; }
+  .bill-total-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 24px;
+    font-weight: 500;
+    color: var(--accent);
+  }
+
+  /* Payment section */
+  .payment-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    margin-bottom: 14px;
+  }
+  .payment-methods {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    margin-bottom: 16px;
+  }
+  .pay-method {
+    background: var(--surface2);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+  .pay-method.active { border-color: var(--accent); background: var(--accent-dim); }
+  .pay-method:hover:not(.active) { border-color: var(--accent-border); }
+  .pay-method-icon { font-size: 22px; margin-bottom: 4px; }
+  .pay-method-name { font-size: 12px; font-family: 'DM Mono', monospace; color: var(--text-muted); }
+  .pay-method.active .pay-method-name { color: var(--accent); }
+
+  /* USSD Panel */
+  .ussd-panel {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    margin-bottom: 14px;
+    display: none;
+  }
+  .ussd-panel.visible { display: block; animation: fade-in 0.3s ease; }
+  @keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .ussd-screen {
+    background: #0d1a0f;
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: var(--accent);
+    line-height: 1.8;
+    min-height: 100px;
+    margin-bottom: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .ussd-screen::after {
+    content: '█';
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  .ussd-keypad {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  }
+  .ussd-key {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .ussd-key:hover { border-color: var(--accent-border); color: var(--accent); }
+  .ussd-key.send { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  .ussd-key.send:hover { background: var(--accent2); }
+  .ussd-key.clear { color: var(--red); border-color: rgba(255,77,109,0.3); }
+
+  /* Phone input */
+  .pay-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    outline: none;
+    margin-bottom: 10px;
+    transition: border-color 0.2s;
+  }
+  .pay-input:focus { border-color: var(--accent-border); }
+  .pay-input::placeholder { color: var(--text-dim); }
+
+  .checkout-btn {
+    width: 100%;
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+    position: relative;
+    overflow: hidden;
+  }
+  .checkout-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transform: translateX(-100%);
+    transition: transform 0.4s;
+  }
+  .checkout-btn:hover::before { transform: translateX(100%); }
+  .checkout-btn:hover { background: var(--accent2); transform: translateY(-1px); box-shadow: 0 8px 24px rgba(61,255,122,0.25); }
+  .checkout-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+  /* Offline Mode */
+  .offline-toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    cursor: pointer;
+  }
+  .offline-label { font-size: 13px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+  .toggle-switch {
+    width: 36px; height: 20px;
+    background: var(--border);
+    border-radius: 100px;
+    position: relative;
+    transition: background 0.2s;
+  }
+  .toggle-switch.on { background: var(--accent); }
+  .toggle-switch::after {
+    content: '';
+    position: absolute;
+    width: 14px; height: 14px;
+    background: white;
+    border-radius: 50%;
+    top: 3px; left: 3px;
+    transition: transform 0.2s;
+  }
+  .toggle-switch.on::after { transform: translateX(16px); }
+  .offline-banner {
+    background: var(--yellow-dim);
+    border: 1px solid rgba(255,209,102,0.3);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--yellow);
+    display: none;
+  }
+  .offline-banner.visible { display: block; }
+
+  /* ===== RECEIPT MODAL ===== */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(8px);
+    z-index: 1000;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .modal-overlay.visible { opacity: 1; pointer-events: all; }
+  .receipt {
+    background: var(--surface);
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius);
+    padding: 36px;
+    max-width: 420px;
+    width: 90%;
+    box-shadow: 0 0 60px rgba(61,255,122,0.15);
+    animation: receipt-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  @keyframes receipt-in {
+    from { transform: scale(0.9) translateY(20px); opacity: 0; }
+    to { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  .receipt-header { text-align: center; margin-bottom: 28px; }
+  .receipt-checkmark {
+    width: 56px; height: 56px;
+    background: var(--accent-dim);
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+    margin: 0 auto 16px;
+    animation: check-pop 0.4s 0.2s both cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes check-pop { from { transform: scale(0); } to { transform: scale(1); } }
+  .receipt-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+  .receipt-subtitle { color: var(--text-muted); font-size: 13px; }
+  .receipt-divider {
+    border: none;
+    border-top: 1px dashed var(--border);
+    margin: 16px 0;
+  }
+  .receipt-store {
+    text-align: center;
+    margin-bottom: 20px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 2px;
+  }
+  .receipt-store span { color: var(--accent); }
+  .receipt-meta {
+    display: flex; justify-content: space-between;
+    margin-bottom: 20px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .receipt-items { margin-bottom: 20px; }
+  .receipt-item {
+    display: flex; justify-content: space-between;
+    padding: 7px 0;
+    font-size: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .receipt-item:last-child { border-bottom: none; }
+  .receipt-item-name { flex: 1; }
+  .receipt-item-qty { color: var(--text-muted); font-family: 'DM Mono', monospace; font-size: 12px; margin: 0 12px; }
+  .receipt-item-price { font-family: 'DM Mono', monospace; }
+  .receipt-total-block {
+    background: var(--accent-dim);
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 20px;
+  }
+  .receipt-total-label { font-family: 'Syne', sans-serif; font-weight: 700; }
+  .receipt-total-amount { font-family: 'DM Mono', monospace; font-size: 22px; color: var(--accent); }
+  .receipt-pay-method {
+    text-align: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+  }
+  .receipt-actions { display: flex; gap: 10px; }
+  .receipt-btn {
+    flex: 1;
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+  .receipt-btn.primary { background: var(--accent); color: var(--bg); border: none; font-weight: 700; }
+  .receipt-btn.secondary { background: none; border: 1px solid var(--border); color: var(--text); }
+  .receipt-btn:hover { opacity: 0.85; }
+  .receipt-barcode {
+    text-align: center;
+    margin-top: 16px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 4px;
+  }
+
+  /* USSD Progress Steps */
+  .ussd-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 12px;
+    display: none;
+  }
+  .ussd-steps.visible { display: flex; }
+  .step-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    font-size: 12px;
+    font-family: 'DM Mono', monospace;
+  }
+  .step-icon { font-size: 14px; }
+  .step-text { color: var(--text-muted); flex: 1; }
+  .step-item.done .step-text { color: var(--accent); }
+  .step-item.active .step-text { color: var(--yellow); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+    .right-panel { position: static; height: auto; }
+    header { padding: 14px 20px; }
+    .left-panel { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-dot"></div>
+      Smart<span style="color:var(--accent)">Kart</span>
+    </div>
+    <div class="header-right">
+      <div class="status-badge">
+        <div class="status-dot"></div>
+        RFID ACTIVE
+      </div>
+      <button class="cart-icon-btn" onclick="scrollToCart()">
+        🛒 Cart <span class="cart-count" id="cartCount">0</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- LEFT PANEL -->
+    <div class="left-panel">
+
+      <!-- SCANNER -->
+      <div class="scanner-card" id="scannerCard">
+        <div class="section-label">RFID Scanner</div>
+        <div class="rfid-input-row">
+          <div class="rfid-input-wrap">
+            <span class="rfid-prefix">TAG:</span>
+            <input class="rfid-input" type="text" id="rfidInput" placeholder="XXXX XXXX XXXX" maxlength="14"
+              onkeydown="if(event.key==='Enter') scanItem()" oninput="formatTagInput(this)" autocomplete="off" />
+          </div>
+          <button class="scan-btn" onclick="scanItem()">⚡ SCAN</button>
+        </div>
+        <div class="quick-scan">
+          <span style="font-size:12px;color:var(--text-dim);font-family:'DM Mono',monospace;">Quick demo:</span>
+          <div class="quick-pill" onclick="quickScan('A1B2C3')">Rice 1kg</div>
+          <div class="quick-pill" onclick="quickScan('D4E5F6')">Milk 500ml</div>
+          <div class="quick-pill" onclick="quickScan('G7H8I9')">Bread</div>
+          <div class="quick-pill" onclick="quickScan('J1K2L3')">Dal 500g</div>
+          <div class="quick-pill" onclick="quickScan('M4N5O6')">Biscuits</div>
+          <div class="quick-pill" onclick="quickScan('P7Q8R9')">Soap</div>
+          <div class="quick-pill" onclick="quickScan('S1T2U3')">Shampoo</div>
+          <div class="quick-pill" onclick="quickScan('V4W5X6')">Oil 1L</div>
+        </div>
+        <div class="scan-feedback" id="scanFeedback"></div>
+      </div>
+
+      <!-- PRODUCTS TABLE -->
+      <div class="products-section" id="cartSection">
+        <div class="products-header">
+          <div class="section-label" style="margin:0;flex:1">Cart Items</div>
+          <button class="clear-btn" onclick="clearCart()">✕ Clear All</button>
+        </div>
+        <div class="products-table">
+          <div class="table-head">
+            <span>Product</span>
+            <span>Qty</span>
+            <span>Price</span>
+            <span>Total</span>
+            <span></span>
+          </div>
+          <div id="productsList">
+            <div class="empty-state">
+              <div class="big-icon">📦</div>
+              <p>No items scanned yet</p>
+              <p style="margin-top:6px;color:var(--text-dim);font-size:12px;">Tap a quick demo pill above or enter a tag ID</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel">
+
+      <!-- BILL SUMMARY -->
+      <div>
+        <div class="section-label">Bill Summary</div>
+        <div class="bill-card">
+          <div class="bill-row">
+            <span class="bill-label">Items</span>
+            <span class="bill-val" id="billItems">0</span>
+          </div>
+          <div class="bill-row">
+            <span class="bill-label">Subtotal</span>
+            <span class="bill-val" id="billSubtotal">₹0.00</span>
+          </div>
+          <div class="bill-row">
+            <span class="bill-label">GST (18%)</span>
+            <span class="bill-val" id="billGST">₹0.00</span>
+          </div>
+          <div class="bill-row">
+            <span class="bill-label">Discount</span>
+            <span class="bill-val" id="billDiscount" style="color:var(--accent)">-₹0.00</span>
+          </div>
+          <hr class="bill-divider" />
+          <div class="bill-total-row">
+            <span class="bill-total-label">TOTAL</span>
+            <span class="bill-total-val" id="billTotal">₹0.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- OFFLINE TOGGLE -->
+      <div class="offline-toggle" onclick="toggleOffline()">
+        <span class="offline-label">
+          <span>📡</span>
+          Offline Mode
+        </span>
+        <div class="toggle-switch" id="offlineSwitch"></div>
+      </div>
+      <div class="offline-banner" id="offlineBanner">
+        ⚠️ Offline mode active — USSD & cash payments available. Network transactions disabled.
+      </div>
+
+      <!-- PAYMENT -->
+      <div>
+        <div class="payment-title">Payment Method</div>
+        <div class="payment-methods">
+          <div class="pay-method active" id="pm-ussd" onclick="selectPayment('ussd')">
+            <div class="pay-method-icon">📱</div>
+            <div class="pay-method-name">USSD</div>
+          </div>
+          <div class="pay-method" id="pm-upi" onclick="selectPayment('upi')">
+            <div class="pay-method-icon">⚡</div>
+            <div class="pay-method-name">UPI</div>
+          </div>
+          <div class="pay-method" id="pm-cash" onclick="selectPayment('cash')">
+            <div class="pay-method-icon">💵</div>
+            <div class="pay-method-name">Cash</div>
+          </div>
+          <div class="pay-method" id="pm-card" onclick="selectPayment('card')">
+            <div class="pay-method-icon">💳</div>
+            <div class="pay-method-name">Card</div>
+          </div>
+        </div>
+
+        <!-- USSD Panel -->
+        <div class="ussd-panel visible" id="ussdPanel">
+          <div class="section-label" style="margin-bottom:12px;font-size:10px">USSD Simulator</div>
+          <div class="ussd-screen" id="ussdScreen">*123#
+> SmartKart Payment
+> Enter phone number to proceed</div>
+          <input class="pay-input" type="tel" id="phoneInput" placeholder="Enter mobile number (e.g. 9876543210)" maxlength="10" />
+          <div class="ussd-keypad">
+            <div class="ussd-key" onclick="ussdKey('1')">1</div>
+            <div class="ussd-key" onclick="ussdKey('2')">2</div>
+            <div class="ussd-key" onclick="ussdKey('3')">3</div>
+            <div class="ussd-key" onclick="ussdKey('4')">4</div>
+            <div class="ussd-key" onclick="ussdKey('5')">5</div>
+            <div class="ussd-key" onclick="ussdKey('6')">6</div>
+            <div class="ussd-key" onclick="ussdKey('7')">7</div>
+            <div class="ussd-key" onclick="ussdKey('8')">8</div>
+            <div class="ussd-key" onclick="ussdKey('9')">9</div>
+            <div class="ussd-key clear" onclick="ussdClear()">CLR</div>
+            <div class="ussd-key" onclick="ussdKey('0')">0</div>
+            <div class="ussd-key send" onclick="processUSSD()">SEND</div>
+          </div>
+          <div class="ussd-steps" id="ussdSteps">
+            <div class="step-item" id="step1"><span class="step-icon">📤</span><span class="step-text">Initiating USSD session...</span></div>
+            <div class="step-item" id="step2"><span class="step-icon">🔗</span><span class="step-text">Connecting to payment gateway</span></div>
+            <div class="step-item" id="step3"><span class="step-icon">✅</span><span class="step-text">Transaction confirmed</span></div>
+          </div>
+        </div>
+
+        <!-- UPI Panel -->
+        <div class="ussd-panel" id="upiPanel">
+          <input class="pay-input" type="text" id="upiInput" placeholder="Enter UPI ID (e.g. name@upi)" />
+        </div>
+
+        <!-- Card Panel -->
+        <div class="ussd-panel" id="cardPanel">
+          <input class="pay-input" type="text" id="cardNum" placeholder="Card number" maxlength="19" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <input class="pay-input" type="text" placeholder="MM/YY" maxlength="5" />
+            <input class="pay-input" type="text" placeholder="CVV" maxlength="3" />
+          </div>
+        </div>
+
+        <!-- Cash Panel -->
+        <div class="ussd-panel" id="cashPanel">
+          <div style="font-family:'DM Mono',monospace;font-size:13px;color:var(--text-muted);margin-bottom:10px;">
+            Amount to collect:
+          </div>
+          <div style="font-family:'DM Mono',monospace;font-size:28px;color:var(--accent);margin-bottom:10px;" id="cashAmount">₹0.00</div>
+          <input class="pay-input" type="number" id="cashTendered" placeholder="Cash tendered (₹)" oninput="calcChange()" />
+          <div style="font-family:'DM Mono',monospace;font-size:13px;color:var(--text-muted);margin-top:8px;" id="changeDisplay"></div>
+        </div>
+      </div>
+
+      <!-- CHECKOUT -->
+      <button class="checkout-btn" id="checkoutBtn" onclick="initiateCheckout()">PROCEED TO CHECKOUT</button>
+
+    </div>
+  </div>
+</div>
+
+<!-- RECEIPT MODAL -->
+<div class="modal-overlay" id="receiptModal" onclick="closeReceipt(event)">
+  <div class="receipt" id="receiptContent">
+    <div class="receipt-header">
+      <div class="receipt-checkmark">✓</div>
+      <div class="receipt-title">Payment Successful!</div>
+      <div class="receipt-subtitle" id="receiptSubtitle">Transaction completed via USSD</div>
+    </div>
+    <div class="receipt-store">SMART<span>KART</span></div>
+    <div class="receipt-meta">
+      <span id="receiptDate"></span>
+      <span id="receiptTxn"></span>
+    </div>
+    <hr class="receipt-divider" />
+    <div class="receipt-items" id="receiptItemsList"></div>
+    <hr class="receipt-divider" />
+    <div class="bill-row" style="padding:6px 0"><span class="bill-label" style="font-size:13px">Subtotal</span><span class="bill-val" id="rSubtotal"></span></div>
+    <div class="bill-row" style="padding:6px 0"><span class="bill-label" style="font-size:13px">GST (18%)</span><span class="bill-val" id="rGST"></span></div>
+    <div class="bill-row" style="padding:6px 0"><span class="bill-label" style="font-size:13px">Discount</span><span class="bill-val" id="rDiscount" style="color:var(--accent)"></span></div>
+    <div class="receipt-total-block" style="margin-top:12px">
+      <span class="receipt-total-label">TOTAL PAID</span>
+      <span class="receipt-total-amount" id="receiptTotal"></span>
+    </div>
+    <div class="receipt-pay-method" id="receiptPayMethod"></div>
+    <div class="receipt-actions">
+      <button class="receipt-btn primary" onclick="printReceipt()">🖨 Print</button>
+      <button class="receipt-btn secondary" onclick="newSession()">New Session</button>
+    </div>
+    <div class="receipt-barcode" id="receiptBarcode"></div>
+  </div>
+</div>
+
+<script>
+// ===== PRODUCT DATABASE =====
+const PRODUCTS = {
+  'A1B2C3': { name: 'Basmati Rice 1kg', price: 89, category: 'Grains' },
+  'D4E5F6': { name: 'Amul Milk 500ml', price: 32, category: 'Dairy' },
+  'G7H8I9': { name: 'Whole Wheat Bread', price: 45, category: 'Bakery' },
+  'J1K2L3': { name: 'Toor Dal 500g', price: 78, category: 'Pulses' },
+  'M4N5O6': { name: 'Britannia Biscuits', price: 30, category: 'Snacks' },
+  'P7Q8R9': { name: 'Dove Soap Bar', price: 55, category: 'Personal Care' },
+  'S1T2U3': { name: 'Clinic Plus Shampoo', price: 120, category: 'Personal Care' },
+  'V4W5X6': { name: 'Sunflower Oil 1L', price: 165, category: 'Cooking Oil' },
+};
+
+let cart = {}; // { tagId: { ...product, qty } }
+let selectedPayment = 'ussd';
+let offlineMode = false;
+let ussdPhoneBuffer = '';
+
+// ===== RFID SCANNER =====
+function formatTagInput(el) {
+  let v = el.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  el.value = v;
+}
+
+function quickScan(tag) {
+  document.getElementById('rfidInput').value = tag;
+  scanItem();
+}
+
+function scanItem() {
+  const input = document.getElementById('rfidInput');
+  const tag = input.value.trim().toUpperCase().replace(/\s/g, '');
+  const card = document.getElementById('scannerCard');
+
+  if (!tag) return;
+
+  card.classList.add('scanning');
+  setTimeout(() => card.classList.remove('scanning'), 1500);
+
+  const product = PRODUCTS[tag];
+  const fb = document.getElementById('scanFeedback');
+
+  if (!product) {
+    fb.className = 'scan-feedback error';
+    fb.innerHTML = '✕ &nbsp; Tag not recognized: ' + tag;
+    setTimeout(() => { fb.className = 'scan-feedback'; }, 3000);
+    input.value = '';
+    return;
+  }
+
+  if (cart[tag]) {
+    cart[tag].qty += 1;
+    fb.className = 'scan-feedback duplicate';
+    fb.innerHTML = '↑ &nbsp; Qty updated: ' + product.name + ' ×' + cart[tag].qty;
+  } else {
+    cart[tag] = { ...product, qty: 1 };
+    fb.className = 'scan-feedback success';
+    fb.innerHTML = '✓ &nbsp; Added: ' + product.name + ' — ₹' + product.price.toFixed(2);
+  }
+
+  setTimeout(() => { fb.className = 'scan-feedback'; }, 3000);
+  input.value = '';
+  renderCart();
+}
+
+// ===== CART RENDER =====
+function renderCart() {
+  const list = document.getElementById('productsList');
+  const tags = Object.keys(cart);
+
+  if (tags.length === 0) {
+    list.innerHTML = `<div class="empty-state"><div class="big-icon">📦</div><p>No items scanned yet</p><p style="margin-top:6px;color:var(--text-dim);font-size:12px;">Tap a quick demo pill above or enter a tag ID</p></div>`;
+    updateBill();
+    return;
+  }
+
+  list.innerHTML = tags.map(tag => {
+    const item = cart[tag];
+    const total = item.price * item.qty;
+    return `<div class="product-row">
+      <div>
+        <div class="product-name">${item.name}</div>
+        <div class="product-tag">${tag}</div>
+      </div>
+      <div class="qty-ctrl">
+        <button class="qty-btn" onclick="changeQty('${tag}',-1)">−</button>
+        <span class="qty-num">${item.qty}</span>
+        <button class="qty-btn" onclick="changeQty('${tag}',1)">+</button>
+      </div>
+      <div class="item-price">₹${item.price.toFixed(2)}</div>
+      <div class="item-total">₹${total.toFixed(2)}</div>
+      <button class="remove-btn" onclick="removeItem('${tag}')">×</button>
+    </div>`;
+  }).join('');
+
+  updateBill();
+}
+
+function changeQty(tag, delta) {
+  cart[tag].qty += delta;
+  if (cart[tag].qty <= 0) delete cart[tag];
+  renderCart();
+}
+
+function removeItem(tag) {
+  delete cart[tag];
+  renderCart();
+}
+
+function clearCart() {
+  if (Object.keys(cart).length === 0) return;
+  cart = {};
+  renderCart();
+}
+
+// ===== BILL CALCULATION =====
+function updateBill() {
+  const items = Object.values(cart);
+  const totalItems = items.reduce((s, i) => s + i.qty, 0);
+  const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const gst = subtotal * 0.18;
+  const discount = subtotal >= 500 ? subtotal * 0.05 : 0;
+  const total = subtotal + gst - discount;
+
+  document.getElementById('billItems').textContent = totalItems;
+  document.getElementById('billSubtotal').textContent = '₹' + subtotal.toFixed(2);
+  document.getElementById('billGST').textContent = '₹' + gst.toFixed(2);
+  document.getElementById('billDiscount').textContent = '-₹' + discount.toFixed(2);
+  document.getElementById('billTotal').textContent = '₹' + total.toFixed(2);
+  document.getElementById('cartCount').textContent = totalItems;
+  document.getElementById('cashAmount').textContent = '₹' + total.toFixed(2);
+}
+
+// ===== PAYMENT =====
+function selectPayment(method) {
+  selectedPayment = method;
+  ['ussd','upi','cash','card'].forEach(m => {
+    document.getElementById('pm-' + m).classList.toggle('active', m === method);
+    const panel = document.getElementById(m + 'Panel');
+    if (panel) panel.classList.toggle('visible', m === method);
+  });
+  document.getElementById('ussdSteps').classList.remove('visible');
+}
+
+function toggleOffline() {
+  offlineMode = !offlineMode;
+  document.getElementById('offlineSwitch').classList.toggle('on', offlineMode);
+  document.getElementById('offlineBanner').classList.toggle('visible', offlineMode);
+}
+
+function ussdKey(k) {
+  const inp = document.getElementById('phoneInput');
+  if (inp.value.length < 10) inp.value += k;
+  ussdPhoneBuffer = inp.value;
+  document.getElementById('ussdScreen').textContent = `*123#\n> SmartKart Payment\n> Phone: ${inp.value}`;
+}
+
+function ussdClear() {
+  document.getElementById('phoneInput').value = '';
+  ussdPhoneBuffer = '';
+  document.getElementById('ussdScreen').textContent = `*123#\n> SmartKart Payment\n> Enter phone number to proceed`;
+}
+
+function processUSSD() {
+  const phone = document.getElementById('phoneInput').value;
+  if (phone.length < 10) {
+    document.getElementById('ussdScreen').textContent = `*123#\n> ERROR\n> Please enter a valid 10-digit number`;
+    return;
+  }
+  document.getElementById('ussdScreen').textContent = `*123#\n> Connecting...\n> Please wait`;
+  document.getElementById('checkoutBtn').click();
+}
+
+function calcChange() {
+  const total = parseFloat(document.getElementById('billTotal').textContent.replace('₹','')) || 0;
+  const tendered = parseFloat(document.getElementById('cashTendered').value) || 0;
+  const change = tendered - total;
+  const disp = document.getElementById('changeDisplay');
+  if (tendered === 0) { disp.textContent = ''; return; }
+  if (change < 0) {
+    disp.style.color = 'var(--red)';
+    disp.textContent = 'Insufficient amount: ₹' + Math.abs(change).toFixed(2) + ' more needed';
+  } else {
+    disp.style.color = 'var(--accent)';
+    disp.textContent = 'Change to return: ₹' + change.toFixed(2);
+  }
+}
+
+// ===== CHECKOUT =====
+function initiateCheckout() {
+  const items = Object.keys(cart);
+  if (items.length === 0) {
+    alert('Your cart is empty! Please scan some items first.');
+    return;
+  }
+
+  if (selectedPayment === 'ussd') {
+    runUSSDFlow();
+  } else if (selectedPayment === 'cash') {
+    const total = parseFloat(document.getElementById('billTotal').textContent.replace('₹',''));
+    const tendered = parseFloat(document.getElementById('cashTendered').value) || 0;
+    if (tendered < total) {
+      alert('Please enter cash amount equal to or greater than total.');
+      return;
+    }
+    completePayment();
+  } else if (selectedPayment === 'upi') {
+    const upi = document.getElementById('upiInput').value;
+    if (!upi.includes('@')) { alert('Please enter a valid UPI ID'); return; }
+    setTimeout(completePayment, 1500);
+  } else if (selectedPayment === 'card') {
+    const card = document.getElementById('cardNum').value;
+    if (card.length < 12) { alert('Please enter a valid card number'); return; }
+    setTimeout(completePayment, 2000);
+  }
+}
+
+function runUSSDFlow() {
+  const steps = document.getElementById('ussdSteps');
+  steps.classList.add('visible');
+
+  const step1 = document.getElementById('step1');
+  const step2 = document.getElementById('step2');
+  const step3 = document.getElementById('step3');
+
+  step1.classList.add('active');
+  document.getElementById('ussdScreen').textContent = `*123#\n> Initiating payment...\n> Amount: ${document.getElementById('billTotal').textContent}`;
+
+  setTimeout(() => {
+    step1.classList.remove('active'); step1.classList.add('done');
+    step2.classList.add('active');
+    document.getElementById('ussdScreen').textContent = `*123#\n> Connecting gateway...\n> Please do not press Back`;
+  }, 1200);
+
+  setTimeout(() => {
+    step2.classList.remove('active'); step2.classList.add('done');
+    step3.classList.add('active');
+    document.getElementById('ussdScreen').textContent = `*123#\n> SUCCESS\n> TXN ID: SKT${Date.now().toString().slice(-8)}\n> Thank you for shopping!`;
+  }, 2400);
+
+  setTimeout(() => {
+    step3.classList.remove('active'); step3.classList.add('done');
+    completePayment();
+  }, 3600);
+}
+
+function completePayment() {
+  buildReceipt();
+  document.getElementById('receiptModal').classList.add('visible');
+}
+
+// ===== RECEIPT =====
+function buildReceipt() {
+  const items = Object.values(cart);
+  const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const gst = subtotal * 0.18;
+  const discount = subtotal >= 500 ? subtotal * 0.05 : 0;
+  const total = subtotal + gst - discount;
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  const timeStr = now.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit' });
+  const txnId = 'SKT' + Date.now().toString().slice(-8);
+
+  document.getElementById('receiptDate').textContent = dateStr + ' ' + timeStr;
+  document.getElementById('receiptTxn').textContent = 'TXN: ' + txnId;
+
+  const pmLabels = { ussd: 'USSD Mobile Money', upi: 'UPI Payment', cash: 'Cash Payment', card: 'Debit/Credit Card' };
+  document.getElementById('receiptSubtitle').textContent = 'Transaction completed via ' + pmLabels[selectedPayment];
+  document.getElementById('receiptPayMethod').textContent = '💳 ' + pmLabels[selectedPayment];
+
+  document.getElementById('receiptItemsList').innerHTML = items.map(item =>
+    `<div class="receipt-item">
+      <span class="receipt-item-name">${item.name}</span>
+      <span class="receipt-item-qty">×${item.qty}</span>
+      <span class="receipt-item-price">₹${(item.price * item.qty).toFixed(2)}</span>
+    </div>`
+  ).join('');
+
+  document.getElementById('rSubtotal').textContent = '₹' + subtotal.toFixed(2);
+  document.getElementById('rGST').textContent = '₹' + gst.toFixed(2);
+  document.getElementById('rDiscount').textContent = '-₹' + discount.toFixed(2);
+  document.getElementById('receiptTotal').textContent = '₹' + total.toFixed(2);
+  document.getElementById('receiptBarcode').textContent = txnId + ' | SMARTKART RETAIL';
+}
+
+function closeReceipt(e) {
+  if (e.target === document.getElementById('receiptModal')) {
+    document.getElementById('receiptModal').classList.remove('visible');
+  }
+}
+
+function printReceipt() {
+  window.print();
+}
+
+function newSession() {
+  cart = {};
+  renderCart();
+  document.getElementById('receiptModal').classList.remove('visible');
+  document.getElementById('ussdSteps').classList.remove('visible');
+  ['step1','step2','step3'].forEach(s => {
+    document.getElementById(s).classList.remove('active','done');
+  });
+  document.getElementById('phoneInput').value = '';
+  document.getElementById('cashTendered').value = '';
+  document.getElementById('changeDisplay').textContent = '';
+  ussdClear();
+}
+
+function scrollToCart() {
+  document.getElementById('cartSection').scrollIntoView({ behavior: 'smooth' });
+}
+
+// Init
+renderCart();
+</script>
+</body>
+</html>
