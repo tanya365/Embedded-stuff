@@ -1,0 +1,257 @@
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET    -1
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+//Pins
+const int FEED_PIN  = 2;
+const int PLAY_PIN  = 3;
+const int SLEEP_PIN = 4;
+
+//Pet stats (0-100) 
+int hunger     = 50;  
+int happiness  = 80;  
+int energy     = 80;  
+
+bool isSleeping = false;
+bool isDead     = false;
+
+// Timing
+unsigned long lastDecayTime = 0;
+const unsigned long DECAY_INTERVAL = 4000; 
+
+unsigned long actionMsgUntil = 0; 
+String actionMsg = "";
+
+// Poop mechanic 
+bool poopPresent = false;
+unsigned long lastPoopCheck = 0;
+
+// Button debounce 
+struct Button {
+  int pin;
+  bool lastState;
+  unsigned long lastDebounce;
+};
+Button feedBtn  = {FEED_PIN, HIGH, 0};
+Button playBtn  = {PLAY_PIN, HIGH, 0};
+Button sleepBtn = {SLEEP_PIN, HIGH, 0};
+
+bool wasPressed(Button &b) {
+  bool reading = digitalRead(b.pin);
+  bool pressed = false;
+  if (reading != b.lastState) {
+    b.lastDebounce = millis();
+  }
+  if (millis() - b.lastDebounce > 40) {
+    if (reading == LOW && b.lastState == HIGH) {
+      pressed = true;
+    }
+  }
+  b.lastState = reading;
+  return pressed;
+}
+
+void setup() {
+  pinMode(FEED_PIN, INPUT_PULLUP);
+  pinMode(PLAY_PIN, INPUT_PULLUP);
+  pinMode(SLEEP_PIN, INPUT_PULLUP);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    for (;;); // halt if OLED not found
+  }
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  randomSeed(analogRead(A0));
+  lastDecayTime = millis();
+  lastPoopCheck = millis();
+}
+
+void loop() {
+  if (!isDead) {
+    handleButtons();
+    handleDecay();
+    handlePoop();
+    checkDeath();
+  } else {
+    if (wasPressed(feedBtn) || wasPressed(playBtn) || wasPressed(sleepBtn)) {
+      hunger = 50; happiness = 80; energy = 80;
+      isDead = false; isSleeping = false; poopPresent = false;
+    }
+  }
+  render();
+}
+
+// Actions
+
+void handleButtons() {
+  if (wasPressed(feedBtn)) {
+    hunger = max(0, hunger - 25);
+    showMsg("Yum!");
+  }
+  if (wasPressed(playBtn)) {
+    if (!isSleeping) {
+      happiness = min(100, happiness + 20);
+      energy = max(0, energy - 15);
+      showMsg("Wheee!");
+    }
+  }
+  if (wasPressed(sleepBtn)) {
+    isSleeping = !isSleeping;
+    showMsg(isSleeping ? "Zzz..." : "Awake!");
+  }
+}
+
+void showMsg(const char *msg) {
+  actionMsg = msg;
+  actionMsgUntil = millis() + 1200;
+}
+
+void handleDecay() {
+  if (millis() - lastDecayTime < DECAY_INTERVAL) return;
+  lastDecayTime = millis();
+
+  if (isSleeping) {
+    energy = min(100, energy + 10);
+    hunger = min(100, hunger + 1);
+  } else {
+    hunger = min(100, hunger + 3);
+    happiness = max(0, happiness - 2);
+    energy = max(0, energy - 2);
+  }
+}
+
+void handlePoop() {
+  if (millis() - lastPoopCheck < 15000) return;
+  lastPoopCheck = millis();
+  if (!poopPresent && random(0, 100) < 30) {
+    poopPresent = true;
+  }
+
+  if (poopPresent) {
+    happiness = max(0, happiness - 5);
+  }
+  
+  if (poopPresent && hunger < 20) {
+    poopPresent = false;
+  }
+}
+
+void checkDeath() {
+  if (hunger >= 100 || happiness <= 0 || energy <= 0) {
+    isDead = true;
+  }
+}
+
+// Mood logic 
+
+enum Mood { HAPPY, NEUTRAL, SAD, SICK, SLEEPY, DEAD };
+
+Mood getMood() {
+  if (isDead) return DEAD;
+  if (isSleeping) return SLEEPY;
+  if (hunger > 75 || happiness < 25 || energy < 20) return SICK;
+  if (happiness > 65 && hunger < 40) return HAPPY;
+  if (happiness < 45) return SAD;
+  return NEUTRAL;
+}
+
+// Rendering 
+
+void render() {
+  display.clearDisplay();
+
+  drawFace(getMood());
+  drawStatsBar();
+  if (poopPresent && !isDead) drawPoop();
+  drawMessage();
+
+  display.display();
+}
+
+void drawFace(Mood mood) {
+  int cx = 64, cy = 26, r = 20;
+
+  if (mood == DEAD) {
+    display.drawCircle(cx, cy, r, SSD1306_WHITE);
+    // X eyes
+    display.drawLine(cx-10, cy-8, cx-2, cy, SSD1306_WHITE);
+    display.drawLine(cx-2, cy-8, cx-10, cy, SSD1306_WHITE);
+    display.drawLine(cx+2, cy-8, cx+10, cy, SSD1306_WHITE);
+    display.drawLine(cx+10, cy-8, cx+2, cy, SSD1306_WHITE);
+    display.drawLine(cx-8, cy+12, cx+8, cy+12, SSD1306_WHITE);
+    display.setTextSize(1);
+    display.setCursor(30, 50);
+    display.print("Press any button");
+    return;
+  }
+
+  display.drawCircle(cx, cy, r, SSD1306_WHITE);
+
+  if (mood == SLEEPY) {
+    display.drawLine(cx-12, cy-2, cx-4, cy-2, SSD1306_WHITE);
+    display.drawLine(cx+4, cy-2, cx+12, cy-2, SSD1306_WHITE);
+    display.setTextSize(1);
+    display.setCursor(cx+r+4, cy-10);
+    display.print("Z");
+    display.setCursor(cx+r+10, cy-18);
+    display.print("z");
+    return;
+  }
+
+  // Eyes
+  display.fillCircle(cx-8, cy-4, 2, SSD1306_WHITE);
+  display.fillCircle(cx+8, cy-4, 2, SSD1306_WHITE);
+
+  // Mouth depends on mood
+  if (mood == HAPPY) {
+    display.drawLine(cx-8, cy+8, cx, cy+13, SSD1306_WHITE);
+    display.drawLine(cx, cy+13, cx+8, cy+8, SSD1306_WHITE);
+  } else if (mood == SAD) {
+    display.drawLine(cx-8, cy+13, cx, cy+8, SSD1306_WHITE);
+    display.drawLine(cx, cy+8, cx+8, cy+13, SSD1306_WHITE);
+  } else if (mood == SICK) {
+    // squiggly mouth
+    display.drawLine(cx-8, cy+10, cx-4, cy+13, SSD1306_WHITE);
+    display.drawLine(cx-4, cy+13, cx, cy+10, SSD1306_WHITE);
+    display.drawLine(cx, cy+10, cx+4, cy+13, SSD1306_WHITE);
+    display.drawLine(cx+4, cy+13, cx+8, cy+10, SSD1306_WHITE);
+  } else { 
+    display.drawLine(cx-8, cy+10, cx+8, cy+10, SSD1306_WHITE);
+  }
+}
+
+void drawBar(int x, int y, int w, int h, int value, const char *label) {
+  display.drawRect(x, y, w, h, SSD1306_WHITE);
+  int fillW = map(value, 0, 100, 0, w - 2);
+  display.fillRect(x + 1, y + 1, fillW, h - 2, SSD1306_WHITE);
+  display.setTextSize(1);
+  display.setCursor(x, y - 9);
+  display.print(label);
+}
+
+void drawStatsBar() {
+  drawBar(2,  54, 34, 6, 100 - hunger, "Food");
+  drawBar(47, 54, 34, 6, happiness,    "Mood");
+  drawBar(92, 54, 34, 6, energy,       "Egy");
+}
+
+void drawPoop() {
+  int px = 108, py = 20;
+  display.fillCircle(px, py+4, 4, SSD1306_WHITE);
+  display.fillCircle(px, py, 3, SSD1306_WHITE);
+  display.fillCircle(px, py-4, 2, SSD1306_WHITE);
+}
+
+void drawMessage() {
+  if (millis() < actionMsgUntil) {
+    display.setTextSize(1);
+    display.setCursor(4, 2);
+    display.print(actionMsg);
+  }
+}
